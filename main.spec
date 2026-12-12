@@ -95,11 +95,25 @@ def _norm_path(name):
     return name.replace('\\', '/')
 
 
-a.binaries = [
-    item
-    for item in a.binaries
-    if _norm_path(item[0]) not in skip_binaries
-]
+# Anaconda 在 PATH 上时，PyInstaller 会把它的旧运行库收进 lib，
+# 盖住系统和 PySide6 自带的新库。QtWidgets 因此报「找不到指定的程序」。
+# 典型文件：api-ms-win-*、旧 vcruntime/ucrtbase、ICU 58 的 icuuc.dll。
+
+
+def _keep_binary(item) -> bool:
+    name = _norm_path(item[0])
+    base = name.split("/")[-1]
+    source = item[1].replace("/", "\\").lower()
+    if name in skip_binaries:
+        return False
+    if base.startswith("api-ms-win-"):
+        return False
+    if "\\anaconda\\" in source:
+        return False
+    return True
+
+
+a.binaries = [item for item in a.binaries if _keep_binary(item)]
 
 pyz = PYZ(a.pure)
 
