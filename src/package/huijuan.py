@@ -58,14 +58,29 @@ class HuiJuan(BasePackage):
     def load_asset(self) -> None:
         self.IMAGE_MAP_JIEJIETUPO = self.get_image_asset("map_jiejietupo")
 
-    def close_tansuo(self) -> None:
+    def close_tansuo(self) -> bool:
+        """检测到章节入口就关闭。返回本次是否执行了关闭。"""
         asset_image_list = load_asset(TanSuo.resource_path, "image")
         IMAGE_TITLE_28 = get_image_asset(asset_image_list, "title_28")
         if RuleImage(IMAGE_TITLE_28).match():
             logger.ui("当前在探索入口处，尝试关闭")
             self.check_click(self.global_assets.IMAGE_QUIT, point_type="center")
-        else:
-            logger.ui("当前不在探索入口处，无需关闭")
+            return True
+        logger.ui("当前不在探索入口处，无需关闭")
+        return False
+
+    def wait_jiejietupo_entrance(self, attempts: int = 6) -> Point | None:
+        """关闭晚弹出的章节入口，并在同一轮询里重试识别结界突破。"""
+        for index in range(attempts):
+            if bool(event_thread):
+                raise GUIStopException
+            self.close_tansuo()
+            point = self.get_jiejietupo_scene()
+            if point:
+                return point
+            if index < attempts - 1:
+                sleep(1.5, 2.0)
+        return None
 
     def get_jiejietupo_scene(self) -> Point | None:
         # 优先使用图像识别
@@ -93,13 +108,9 @@ class HuiJuan(BasePackage):
             tansuo_count = self.loop_count
             logger.ui(f"探索{tansuo_count}次")
             TanSuo(tansuo_count, temp_pop=self.has_temp_pop).run()
-            self.close_tansuo()
 
-            sleep(2)
             logger.ui("正在前往「结界突破」场景")
-            sleep(2)
-
-            point = self.get_jiejietupo_scene()
+            point = self.wait_jiejietupo_entrance()
             if point:
                 Mouse.click(point)
             else:
